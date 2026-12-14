@@ -2,51 +2,67 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nhantridungjoingithub/cellgemma-oncology-screening/blob/main/CellGemma.ipynb)
 ![Model](https://img.shields.io/badge/Model-google%2Fcellgemma--e4b-blue)
+![Hardware](https://img.shields.io/badge/GPU-Colab%20T4%20(4--bit%20NF4)-orange)
 ![License](https://img.shields.io/badge/License-Apache%202.0-green)
 
-An end-to-end Google Colab (T4 GPU, 4-bit quantization) workflow using **Google DeepMind's CellGemma (`google/cellgemma-e4b`)** to predict transcriptional responses of cancer cells to small-molecule drugs, screen for CAR T antigen upregulation (e.g., `GPNMB`), denoise single-cell RNA-seq data via Metacells, and perform biological pathway enrichment.
+An end-to-end single-cell perturbation modeling and virtual drug screening workflow powered by **Google DeepMind's CellGemma (`google/cellgemma-e4b`)**, engineered to run via 4-bit NF4 (`bfloat16`) quantization on a standard 16GB NVIDIA T4 GPU.
 
-*Quy trình sàng lọc thuốc ảo trên tế bào ung thư sử dụng mô hình **CellGemma (`google/cellgemma-e4b`)** của Google DeepMind, tối ưu chạy lượng tử hóa 4-bit trên GPU T4 miễn phí của Google Colab.*
-
----
-
-## 🚀 Key Features / Tính năng chính
-
-1. **4-Bit Quantized Inference (`bfloat16`):** Runs `google/cellgemma-e4b` smoothly on a free 16GB NVIDIA T4 GPU without `float16` logit overflow (`NaN` / CUDA assert errors).
-2. **High-Throughput Batch Virtual Screening:** Reads drug libraries from `.csv` and runs Monte Carlo sampling in parallel (`padding_side="left"`) to rank compounds that upregulate target CAR T antigens (`+GPNMB`, etc.).
-3. **Real scRNA-seq (`.h5ad`) & Metacell Denoising:** Reads single-cell expression matrices directly via `h5py`, aligns HGNC gene symbols with CellGemma's ~20,000-gene vocabulary, and aggregates similar cells via SVD + K-Means Metacells to eliminate dropout noise.
-4. **Visualization & Pathway Enrichment:** Generates 300 DPI Differential Expression Heatmaps across Metacells and runs **Enrichr (`gseapy`)** against `MSigDB_Hallmark_2020` and `KEGG_2021_Human`.
-5. **Automated Export:** Zips all `.csv` tables and `.png` charts for local download or Google Drive backup.
+*Quy trình mô phỏng nhiễu loạn phiên mã đơn bào và sàng lọc thuốc ung thư ảo sử dụng mô hình **CellGemma (`google/cellgemma-e4b`)** của Google DeepMind, tối ưu hóa chạy 4-bit trên GPU T4 miễn phí của Google Colab.*
 
 ---
 
-## 🛠️ Quick Start / Hướng dẫn chạy nhanh
+## 🏗️ Pipeline Architecture / Kiến trúc 3 Giai đoạn
 
-1. Click the **Open in Colab** badge at the top of this page.
-2. In Colab, go to **Runtime → Change runtime type → T4 GPU**.
-3. Open the **Secrets (🔑)** tab on the left sidebar, add a secret named `HF_TOKEN` with your Hugging Face Read Token, and enable **Notebook access**.
-4. Run the cells sequentially.
-
----
-
-## 📂 Repository Structure / Cấu trúc thư mục
-
-* `CellGemma.ipynb` — Main end-to-end Google Colab notebook.
-* `*.csv` *(optional)* — Virtual screening tables, Metacell predictions, and Enrichr pathway results.
-* `*.png` *(optional)* — High-resolution (300 DPI) Metacell Heatmap & Pathway Enrichment plots.
+1. **Stage 1 — Single-Cell Ingestion, Metacell Denoising & Pathway Enrichment:**
+   * Reads `.h5ad` directly via `h5py` (bypassing `anndata`/`pandas` version conflicts on Colab).
+   * Aligns HGNC gene symbols against CellGemma's ~20,000-gene vocabulary and converts expression profiles into rank-ordered *Cell Sentences*.
+   * Aggregates cells via **TruncatedSVD + K-Means Metacells** to mitigate scRNA-seq dropout noise, followed by **Enrichr (`gseapy`)** enrichment against `MSigDB_Hallmark_2020` and `KEGG_2021_Human`.
+2. **Stage 2 — Multi-Mechanism Drug Benchmarking:**
+   * Compares 4 oncology agents across 3 mechanisms — **HDACi** (*Panobinostat, Vorinostat*), **DNMTi** (*Decitabine*), and **MEKi** (*Trametinib*) — across identical Metacell states for antigen/MHC activation vs. MYC/proliferation suppression.
+3. **Stage 3 — Real Solid Tumor CAR T Antigen Priming (CZ CELLxGENE):**
+   * Queries the **CZ CELLxGENE Discover API**, downloads human solid tumor `.h5ad` datasets, isolates `malignant cell` subpopulations via HDF5 categorical parsing, and screens priming agents for solid-tumor CAR T targets (`GPNMB`, `EGFR`, `ERBB2`, `CD276`, `MSLN`, `EPCAM`, `MET`, `MUC1`, `TACSTD2`, `CD44`) and MHC presentation (`HLA-A/B/C`, `B2M`, `TAP1`, `HLA-DRA`).
 
 ---
 
-## 📊 Sample Results / Kết quả minh họa (Panobinostat 0.5 uM)
+## 📊 Experimental Results / Kết quả thực nghiệm
 
-### 1. Metacell Differential Expression Heatmap
+### Stage 1: Metacell Differential Expression & Pathway Enrichment (Panobinostat 0.5 uM)
 ![Metacell Heatmap](./cellgemma_metacell_heatmap.png)
-
-### 2. Enrichr Biological Pathway Enrichment (Hallmark & KEGG)
 ![Pathway Enrichment](./cellgemma_pathway_enrichment.png)
 
+* **Key Biological Signal:** Predicted strong activation of **Antigen processing and presentation (KEGG)** and **Interferon Gamma Response (Hallmark)** alongside significant suppression of **Myc Targets V1** (`Adjusted P-value = 2.32e-4`), supporting immune sensitization and proliferation arrest.
+
+### Stage 2: Multi-Drug Benchmarking (4 Agents × 20 Metacells)
+![Multi-Drug Comparison](./cellgemma_multidrug_comparison.png)
+
+*(Dán bảng Stage 2 từ file `RESULTS_SUMMARY.md` vào đây — hoặc xem trực tiếp tại [RESULTS_SUMMARY.md](./RESULTS_SUMMARY.md))*
+
+### Stage 3: Real Tumor CAR T Priming (CZ CELLxGENE Malignant Cells)
+![Real Tumor CAR T Priming](./real_tumor_cart_priming.png)
+
+*(Dán bảng Stage 3 từ file `RESULTS_SUMMARY.md` vào đây — hoặc xem trực tiếp tại [RESULTS_SUMMARY.md](./RESULTS_SUMMARY.md))*
+
 ---
 
-## ⚠️ Disclaimer / Lưu ý khoa học
+## 🛠️ Quick Start / Hướng dẫn chạy
 
-All predictions are *in silico* computational outputs generated by `google/cellgemma-e4b` for research and hypothesis generation purposes only. Experimental wet-lab validation is required before any clinical or therapeutic interpretation.
+1. Click **Open in Colab** at the top of this README.
+2. Select **Runtime → Change runtime type → T4 GPU**.
+3. Open **Secrets (🔑)** on the left sidebar, add `HF_TOKEN` (Hugging Face Read Token), and enable **Notebook access**.
+4. Run cells sequentially (restart runtime once after installing `bitsandbytes>=0.46.1`).
+
+---
+
+## 📂 Repository Contents
+
+* `CellGemma.ipynb` — Complete 3-stage Google Colab notebook (Cells 1–19).
+* `RESULTS_SUMMARY.md` — Auto-generated quantitative tables from Stage 2 & Stage 3.
+* `cellgemma_metacell_heatmap.png` & `cellgemma_pathway_enrichment.png` — Stage 1 plots (300 DPI).
+* `cellgemma_multidrug_comparison.png` — Stage 2 multi-agent benchmark plot (300 DPI).
+* `real_tumor_cart_priming.png` — Stage 3 real solid tumor CAR T priming plot (300 DPI).
+
+---
+
+## ⚠️ Scientific Disclaimer / Lưu ý khoa học
+
+All outputs are *in silico* predictions generated by `google/cellgemma-e4b` (4-bit quantized) intended strictly for computational research, hypothesis generation, and educational workflows. Wet-lab experimental validation is required before any biological or clinical conclusion.
